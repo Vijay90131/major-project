@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ICU Monitor — Ward 4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0A0E13;
+    --panel: #10161D;
+    --panel-raised: #141B23;
+    --line: #1E2733;
+    --text: #E8EDF2;
+    --text-dim: #7A8794;
+    --text-faint: #4A5561;
+    --green: #34D399;
+    --green-dim: #1B4A3B;
+    --amber: #F5A623;
+    --amber-dim: #4A3A16;
+    --red: #FF5566;
+    --red-dim: #4A1B22;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height:100vh;
+    padding: 20px;
+  }
+  .ward-bar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:16px;
+    padding: 14px 20px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    margin-bottom: 18px;
+  }
+  .ward-title{ display:flex; align-items:baseline; gap: 10px; }
+  .ward-title h1{ font-size: 18px; font-weight: 700; letter-spacing: 0.02em; }
+  .ward-title .sub{ font-size: 12px; color: var(--text-dim); font-family: var(--mono); }
+  .live-dot{
+    width: 8px; height:8px; border-radius:50%;
+    background: var(--green);
+    box-shadow: 0 0 0 0 rgba(52,211,153,0.6);
+    animation: livepulse 2s infinite;
+    display:inline-block;
+  }
+  @keyframes livepulse{
+    0%{ box-shadow: 0 0 0 0 rgba(52,211,153,0.55);}
+    70%{ box-shadow: 0 0 0 8px rgba(52,211,153,0);}
+    100%{ box-shadow: 0 0 0 0 rgba(52,211,153,0);}
+  }
+  .summary-chips{ display:flex; gap: 10px; font-family: var(--mono); font-size: 13px; }
+  .chip{ display:flex; align-items:center; gap:7px; padding: 6px 12px; border-radius: 7px; background: var(--panel-raised); border: 1px solid var(--line); }
+  .chip b{ font-size:15px; font-weight:700; }
+  .chip.crit b{ color: var(--red); }
+  .chip.warn b{ color: var(--amber); }
+  .chip.ok b{ color: var(--green); }
+  .grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
+  .card{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 16px 14px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color .4s ease, box-shadow .4s ease;
+  }
+  .card.state-warning{
+    border-color: rgba(245,166,35,0.45);
+    box-shadow: 0 0 0 1px rgba(245,166,35,0.08), 0 0 22px -6px rgba(245,166,35,0.35);
+  }
+  .card.state-critical{
+    border-color: rgba(255,85,102,0.6);
+    box-shadow: 0 0 0 1px rgba(255,85,102,0.12), 0 0 26px -4px rgba(255,85,102,0.45);
+    animation: critpulse 1.6s infinite;
+  }
+  @keyframes critpulse{
+    0%,100%{ box-shadow: 0 0 0 1px rgba(255,85,102,0.12), 0 0 26px -4px rgba(255,85,102,0.45); }
+    50%{ box-shadow: 0 0 0 1px rgba(255,85,102,0.22), 0 0 38px -2px rgba(255,85,102,0.65); }
+  }
+  .card-head{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 12px; }
+  .patient-name{ font-size: 15px; font-weight:600; }
+  .bed-label{ font-family: var(--mono); font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .status-pill{
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight:700;
+    letter-spacing: 0.06em;
+    padding: 3px 8px;
+    border-radius: 20px;
+    text-transform: uppercase;
+  }
+  .status-pill.ok{ background: var(--green-dim); color: var(--green); }
+  .status-pill.warning{ background: var(--amber-dim); color: var(--amber); }
+  .status-pill.critical{ background: var(--red-dim); color: var(--red); }
+  .ecg-wrap{
+    height: 46px;
+    border-radius: 6px;
+    background: #060A0E;
+    border: 1px solid var(--line);
+    margin-bottom: 14px;
+    overflow:hidden;
+    position:relative;
+  }
+  .ecg-wrap svg{ width:100%; height:100%; display:block; }
+  .ecg-line{
+    fill:none;
+    stroke: var(--green);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 3px rgba(52,211,153,0.6));
+  }
+  .card.state-warning .ecg-line{ stroke: var(--amber); filter: drop-shadow(0 0 3px rgba(245,166,35,0.6)); }
+  .card.state-critical .ecg-line{ stroke: var(--red); filter: drop-shadow(0 0 3px rgba(255,85,102,0.7)); }
+  .vitals{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .vital{ background: var(--panel-raised); border: 1px solid var(--line); border-radius: 8px; padding: 9px 8px 8px; text-align:center; }
+  .vital-label{ font-size: 9.5px; letter-spacing: 0.08em; color: var(--text-faint); text-transform: uppercase; font-weight:600; margin-bottom: 4px; }
+  .vital-value{ font-family: var(--mono); font-size: 20px; font-weight: 700; line-height:1; color: var(--text); }
+  .vital-unit{ font-family: var(--mono); font-size: 10px; color: var(--text-dim); margin-left: 2px; }
+  .vital.abn .vital-value{ color: var(--amber); }
+  .vital.crit .vital-value{ color: var(--red); }
+  .footer-line{ display:flex; justify-content:space-between; margin-top: 12px; font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); }
+  @media (prefers-reduced-motion: reduce){
+    .live-dot, .card.state-critical{ animation: none; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="ward-bar">
+    <div class="ward-title">
+      <span class="live-dot"></span>
+      <h1>ICU MONITOR — WARD 4</h1>
+      <span class="sub" id="clock">--:--:--</span>
+    </div>
+    <div class="summary-chips">
+      <div class="chip ok"><b id="count-ok">0</b> stable</div>
+      <div class="chip warn"><b id="count-warn">0</b> attention</div>
+      <div class="chip crit"><b id="count-crit">0</b> critical</div>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+<script>
+const PATIENTS = [
+  { id:'p1', name:'M. Alvarez', bed:'ICU-01' },
+  { id:'p2', name:'R. Chen',    bed:'ICU-02' },
+  { id:'p3', name:'S. Okafor',  bed:'ICU-03' },
+  { id:'p4', name:'J. Kowalski',bed:'ICU-04' },
+  { id:'p5', name:'A. Fernandes',bed:'ICU-05' },
+  { id:'p6', name:'T. Nakamura',bed:'ICU-06' },
+];
+
+const RANGES = {
+  hr:   { low:60,  high:100, critLow:40, critHigh:130, unit:'bpm' },
+  spo2: { low:95,  high:100, critLow:88, critHigh:200, unit:'%'   },
+  temp: { low:36.1,high:37.5,critLow:34.5,critHigh:39.5, unit:'°C' },
+};
+
+function classify(value, key){
+  const r = RANGES[key];
+  if(key==='spo2'){
+    if(value < r.critLow) return 'crit';
+    if(value < r.low) return 'abn';
+    return 'ok';
+  }
+  if(value < r.critLow || value > r.critHigh) return 'crit';
+  if(value < r.low || value > r.high) return 'abn';
+  return 'ok';
+}
+
+function overallState(hrS, spo2S, tempS){
+  if([hrS,spo2S,tempS].includes('crit')) return 'critical';
+  if([hrS,spo2S,tempS].includes('abn')) return 'warning';
+  return 'ok';
+}
+
+const state = {};
+PATIENTS.forEach(p=>{
+  state[p.id] = {
+    hr: 72 + Math.round(Math.random()*14),
+    spo2: 97 + Math.round(Math.random()*2),
+    temp: +(36.6 + Math.random()*0.5).toFixed(1),
+    ecgPhase: Math.random()*100,
+  };
+});
+
+const grid = document.getElementById('grid');
+
+function ecgPath(seed, alarmLevel){
+  const w = 300, h = 46, mid = h/2;
+  let d = `M0 ${mid}`;
+  const beats = 3;
+  const segment = w / beats;
+  for(let b=0; b<beats; b++){
+    const x0 = b*segment;
+    const spikeHeight = alarmLevel==='crit' ? 20 : alarmLevel==='abn' ? 15 : 13;
+    d += ` L${x0+segment*0.15} ${mid}`;
+    d += ` L${x0+segment*0.22} ${mid+4}`;
+    d += ` L${x0+segment*0.28} ${mid-spikeHeight}`;
+    d += ` L${x0+segment*0.34} ${mid+spikeHeight*0.7}`;
+    d += ` L${x0+segment*0.40} ${mid-3}`;
+    d += ` L${x0+segment*0.55} ${mid}`;
+    d += ` L${x0+segment*0.85} ${mid}`;
+  }
+  d += ` L${w} ${mid}`;
+  return d;
+}
+
+function render(){
+  grid.innerHTML = '';
+  let ok=0, warn=0, crit=0;
+
+  PATIENTS.forEach(p=>{
+    const s = state[p.id];
+    const hrS = classify(s.hr, 'hr');
+    const spo2S = classify(s.spo2, 'spo2');
+    const tempS = classify(s.temp, 'temp');
+    const overall = overallState(hrS, spo2S, tempS);
+    if(overall==='ok') ok++; else if(overall==='warning') warn++; else crit++;
+
+    const card = document.createElement('div');
+    card.className = `card state-${overall}`;
+
+    card.innerHTML = `
+      <div class="card-head">
+        <div>
+          <div class="patient-name">${p.name}</div>
+          <div class="bed-label">${p.bed}</div>
+        </div>
+        <div class="status-pill ${overall==='ok'?'ok':overall}">${overall==='ok'?'Stable':overall==='warning'?'Attention':'Critical'}</div>
+      </div>
+      <div class="ecg-wrap">
+        <svg viewBox="0 0 300 46" preserveAspectRatio="none">
+          <path class="ecg-line" d="${ecgPath(s.ecgPhase, overall==='ok'?'ok':overall)}" />
+        </svg>
+      </div>
+      <div class="vitals">
+        <div class="vital ${hrS==='ok'?'':hrS}">
+          <div class="vital-label">Heart Rate</div>
+          <div class="vital-value">${s.hr}<span class="vital-unit">bpm</span></div>
+        </div>
+        <div class="vital ${spo2S==='ok'?'':spo2S}">
+          <div class="vital-label">SpO₂</div>
+          <div class="vital-value">${s.spo2}<span class="vital-unit">%</span></div>
+        </div>
+        <div class="vital ${tempS==='ok'?'':tempS}">
+          <div class="vital-label">Temp</div>
+          <div class="vital-value">${s.temp.toFixed(1)}<span class="vital-unit">°C</span></div>
+        </div>
+      </div>
+      <div class="footer-line">
+        <span>ID ${p.id.toUpperCase()}</span>
+        <span>updated just now</span>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  document.getElementById('count-ok').textContent = ok;
+  document.getElementById('count-warn').textContent = warn;
+  document.getElementById('count-crit').textContent = crit;
+}
+
+function driftValue(current, min, max, step, biasCenter){
+  let next = current + (Math.random()-0.5)*step*2;
+  next += (biasCenter - current) * 0.03;
+  return Math.max(min, Math.min(max, next));
+}
+
+function tick(){
+  PATIENTS.forEach(p=>{
+    const s = state[p.id];
+    const excursion = Math.random() < 0.02;
+
+    s.hr = driftValue(s.hr, 35, 145, 2.2, excursion ? (Math.random()<0.5?38:135) : 78);
+    s.spo2 = driftValue(s.spo2, 82, 100, 0.6, excursion ? 86 : 98);
+    s.temp = driftValue(s.temp, 34, 40.5, 0.08, excursion ? 39.6 : 36.9);
+
+    s.hr = Math.round(s.hr);
+    s.spo2 = Math.round(s.spo2);
+    s.temp = +s.temp.toFixed(1);
+    s.ecgPhase += 1;
+  });
+  render();
+}
+
+function updateClock(){
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('en-GB');
+}
+
+render();
+updateClock();
+setInterval(tick, 2000);
+setInterval(updateClock, 1000);
+</script>
+</body>
+</html>
